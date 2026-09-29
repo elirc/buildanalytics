@@ -1,0 +1,10 @@
+# Omitted fields and cross-row invariants
+
+PATCH is a partial state description. `role: input.role ?? existing.role` means omission preserves role. `isDefault: input.isDefault ?? existing.isDefault` means omission preserves the persisted flag. Treating omission as false would silently unset defaults.
+
+The invariant is “at most one default config per role.” Zod can validate that PRODUCT_MANAGER is an allowed enum but cannot inspect peer rows. The service chooses the peer predicate; the Prisma transaction couples the clear and update for cooperating writes. Because `getById` happens before that transaction, two processes can still race; this patch does not claim serializable uniqueness.
+
+This is separate from authorization and widget visibility. The route permission protects configuration writes. `getDefaultForRole` filters widgets using the viewer’s permissions; moving a config’s role does not grant those permissions. Four truth-table cases matter: existing default plus role-only move clears new-role peers; explicit false skips clearing; new default clears peers; nondefault role edit skips clearing. The regression checks side effects as well as returned values.
+The difference between undefined, false, and omission matters in update code. Spreading input into Prisma preserves fields supplied by the caller, while the target object exists only to decide peer clearing. This separation prevents a role edit from accidentally unsetting a default. The service has no status transition map because dashboard configs have no status field; do not import workflow language that the schema does not implement. A good review names the invariant, owner, exact predicate, and evidence, then states unknowns such as concurrent SQL writers, audit delivery, and browser rendering.
+
+The existing create operation is also outside this repair: it can create a default without clearing peers. Therefore the invariant above is the intended product rule, not a global guarantee established by this PATCH fix. A later database constraint and migration must account for both create and update paths and reconcile existing data explicitly.

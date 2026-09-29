@@ -1,0 +1,11 @@
+# Testing the transition
+
+Run `node --experimental-vm-modules --test tests/dashboard-default.test.mjs` from the staged project. [`load-typescript.mjs`](../tests/helpers/load-typescript.mjs) loads actual source bytes and stubs Prisma, permission, error, and widget imports. The transaction spy records `updateMany` and returns a fake updated row. Eight tests cover role-only transfer, explicit unset, new default/nondefault targets, and the service call itself.
+
+Debug with these values: existing OPS_MANAGER/default true plus PATCH role PRODUCT_MANAGER should record `{role:"PRODUCT_MANAGER",id:{not:"a"}}`; explicit false should record no peer update; existing OPS_MANAGER false plus PRODUCT_MANAGER/default true should clear PRODUCT_MANAGER; PRODUCT_MANAGER/nondefault should not clear. Log existing, input, target, and recorded updates in that order. A failed expected predicate points to effective-state calculation or transaction wiring.
+
+The VM test initially exposed cross-realm prototypes, so structural values are compared through JSON serialization. That is harness behavior, not an application claim. Passing this check does not execute Express middleware, audit recording, SQL isolation, or a browser. Add a Prisma integration test before changing concurrency or constraints.
+Classify failures by layer. A 400 belongs to schema validation, a 404 to getById, and a successful role-only PATCH to one peer-clear call followed by one update. A correct return with a missing peer call is an invariant failure. If peer arguments are right but HTTP output is wrong, inspect controller mapping. This split keeps debugging focused and avoids retries or logging in the wrong layer.
+Keep the test fixture small: one existing row, one peer, and a call recorder. Small fixtures make the predicate visible. When reviewing a failure, compare the recorded role and excluded id first, then the returned data. Only after those are correct should you investigate framework or database behavior.
+
+The expanded runtime suite also calls the actual service for a role-omitted new default, a nondefault role move, a name-only edit of a default, and a missing id. A name-only edit still clears peers because the effective default remains true; do not predict no write merely because role is absent.
